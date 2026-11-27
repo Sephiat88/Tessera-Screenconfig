@@ -1,0 +1,310 @@
+# Zusatzhardware fuer ESP32-S3-Touch-AMOLED-2.16 / ESPHome 2026.10.2.
+# Als lokales Paket in die funktionierende mobilescreen.yaml einbinden.
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [mobilescreen_power]
+
+mobilescreen_power:
+  id: amoled_power
+  i2c_id: touch_bus
+  address: 0x34
+  update_interval: 10s
+  enable_audio_power: true
+  battery_level:
+    id: amoled_battery_level
+    name: "Akku"
+  battery_voltage:
+    id: amoled_battery_voltage
+    name: "Akkuspannung"
+    entity_category: diagnostic
+  battery_present:
+    id: amoled_battery_present
+    name: "Akku angeschlossen"
+    entity_category: diagnostic
+  charging:
+    id: amoled_battery_charging
+    name: "Akku wird geladen"
+  usb_connected:
+    id: amoled_usb_connected
+    name: "USB Versorgung"
+  power_button:
+    id: mobilescreen_power_button
+    name: "Taste Power"
+    icon: mdi:power
+  power_button_event:
+    id: mobilescreen_power_button_event
+    name: "Taste Power Tastendruck"
+
+motion:
+  - platform: qmi8658
+    id: amoled_imu
+    i2c_id: touch_bus
+    address: 0x6B
+    accelerometer_range: 4G
+    gyroscope_range: 512DPS
+    accelerometer_odr: 125HZ
+    gyroscope_odr: 125HZ
+    update_interval: 50ms
+
+sensor:
+  - platform: motion
+    motion_id: amoled_imu
+    type: acceleration_x
+    name: "IMU Beschleunigung X"
+    entity_category: diagnostic
+    filters: [{throttle: 1s}]
+  - platform: motion
+    motion_id: amoled_imu
+    type: acceleration_y
+    name: "IMU Beschleunigung Y"
+    entity_category: diagnostic
+    filters: [{throttle: 1s}]
+  - platform: motion
+    motion_id: amoled_imu
+    type: acceleration_z
+    name: "IMU Beschleunigung Z"
+    entity_category: diagnostic
+    filters: [{throttle: 1s}]
+  - platform: motion
+    motion_id: amoled_imu
+    type: gyroscope_x
+    name: "IMU Drehrate X"
+    entity_category: diagnostic
+    filters: [{throttle: 1s}]
+  - platform: motion
+    motion_id: amoled_imu
+    type: gyroscope_y
+    name: "IMU Drehrate Y"
+    entity_category: diagnostic
+    filters: [{throttle: 1s}]
+  - platform: motion
+    motion_id: amoled_imu
+    type: gyroscope_z
+    name: "IMU Drehrate Z"
+    entity_category: diagnostic
+    filters: [{throttle: 1s}]
+  - platform: motion
+    motion_id: amoled_imu
+    type: pitch
+    name: "IMU Neigung"
+    filters: [{throttle: 1s}]
+  - platform: motion
+    motion_id: amoled_imu
+    type: roll
+    name: "IMU Rollwinkel"
+    filters: [{throttle: 1s}]
+
+  # Beide Mikrofonkanaele separat pruefbar. Relative dBFS, kein kalibriertes dB(A).
+  # Passive Auswertung: Der Schalter 'Mikrofontest' startet die Aufnahme.
+  - platform: sound_level
+    id: amoled_mic_level_1
+    microphone:
+      microphone: amoled_microphone
+      channels: [0]
+    passive: true
+    measurement_duration: 1s
+    rms:
+      name: "Mikrofon 1 Pegel"
+      entity_category: diagnostic
+    peak:
+      name: "Mikrofon 1 Spitze"
+      entity_category: diagnostic
+  - platform: sound_level
+    id: amoled_mic_level_2
+    microphone:
+      microphone: amoled_microphone
+      channels: [1]
+    passive: true
+    measurement_duration: 1s
+    rms:
+      name: "Mikrofon 2 Pegel"
+      entity_category: diagnostic
+    peak:
+      name: "Mikrofon 2 Spitze"
+      entity_category: diagnostic
+
+binary_sensor:
+  - platform: gpio
+    id: mobilescreen_boot_button
+    name: "Taste BOOT"
+    icon: mdi:gesture-tap-button
+    pin:
+      number: GPIO0
+      ignore_strapping_warning: true
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+  - platform: gpio
+    id: mobilescreen_user_button
+    name: "Taste GPIO18"
+    icon: mdi:gesture-tap-button
+    pin:
+      number: GPIO18
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+
+# Ein gemeinsamer Bus: Mikrofon und Lautsprecher nutzen dieselben Taktleitungen.
+i2s_audio:
+  - id: amoled_audio_bus
+    i2s_mclk_pin: GPIO42
+    i2s_bclk_pin: GPIO9
+    i2s_lrclk_pin:
+      number: GPIO45
+      ignore_strapping_warning: true
+
+audio_adc:
+  - platform: es7210
+    id: amoled_audio_adc
+    i2c_id: touch_bus
+    address: 0x40
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    mic_gain: 24dB
+
+audio_dac:
+  - platform: es8311
+    id: amoled_audio_dac
+    i2c_id: touch_bus
+    address: 0x18
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    use_mclk: true
+    use_microphone: false
+
+microphone:
+  - platform: i2s_audio
+    id: amoled_microphone
+    i2s_audio_id: amoled_audio_bus
+    i2s_din_pin: GPIO10
+    adc_type: external
+    pdm: false
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: stereo
+
+speaker:
+  - platform: i2s_audio
+    id: amoled_speaker
+    i2s_audio_id: amoled_audio_bus
+    i2s_dout_pin: GPIO8
+    dac_type: external
+    audio_dac: amoled_audio_dac
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: mono
+    buffer_duration: 100ms
+    timeout: 500ms
+  - platform: mixer
+    id: amoled_audio_mixer
+    output_speaker: amoled_speaker
+    source_speakers:
+      - id: amoled_announcement_input
+      - id: amoled_media_input
+
+media_player:
+  - platform: speaker
+    id: amoled_media_player
+    name: "Lautsprecher"
+    volume_initial: 70%
+    buffer_size: 65536
+    announcement_pipeline:
+      speaker: amoled_announcement_input
+      format: FLAC
+      sample_rate: 16000
+      num_channels: 1
+    media_pipeline:
+      speaker: amoled_media_input
+      format: FLAC
+      sample_rate: 16000
+      num_channels: 1
+    files:
+      - id: amoled_test_tone
+        file: assets/testton.wav
+
+switch:
+  - platform: gpio
+    id: amoled_amplifier
+    name: "Lautsprecher Verstaerker"
+    entity_category: config
+    pin:
+      number: GPIO46
+      ignore_strapping_warning: true
+    restore_mode: ALWAYS_ON
+  - platform: template
+    id: amoled_microphone_test
+    name: "Mikrofontest"
+    entity_category: diagnostic
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - microphone.capture: amoled_microphone
+    turn_off_action:
+      - microphone.stop_capture: amoled_microphone
+
+# Der Lautsprecher hat Vorrang. Nach der Wiedergabe darf ein aktiver
+# Mikrofontest weiterlaufen; ausgeschaltet bleibt er aus.
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          const bool speaking = !id(amoled_speaker).is_stopped();
+          if (speaking && id(amoled_microphone).is_running()) {
+            id(amoled_microphone).stop();
+          } else if (!speaking && id(amoled_microphone_test).state &&
+                     !id(amoled_microphone).is_running()) {
+            id(amoled_microphone).start();
+          }
+
+button:
+  - platform: template
+    name: "Lautsprecher Testton"
+    entity_category: diagnostic
+    on_press:
+      - switch.turn_on: amoled_amplifier
+      - media_player.speaker.play_on_device_media_file:
+          id: amoled_media_player
+          media_file: amoled_test_tone
+          announcement: true
+
+  - platform: template
+    id: mobilescreen_shutdown
+    name: "Geraet ausschalten"
+    icon: mdi:power
+    entity_category: config
+    on_press:
+      # Give the API time to report the button press before the power is cut.
+      - delay: 200ms
+      - lambda: |-
+          uint8_t chip_id;
+          if (!id(amoled_power).read_byte(0x03, &chip_id) || chip_id != 0x4A) {
+            ESP_LOGE("mobilescreen.shutdown", "AXP2101 nicht erreichbar; Ausschalten abgebrochen");
+            return;
+          }
+          uint8_t common_config;
+          if (!id(amoled_power).read_byte(0x10, &common_config)) {
+            ESP_LOGE("mobilescreen.shutdown", "Powerregister nicht lesbar; Ausschalten abgebrochen");
+            return;
+          }
+          if (esphome::global_preferences != nullptr &&
+              !esphome::global_preferences->sync()) {
+            ESP_LOGW("mobilescreen.shutdown", "Speichern der Einstellungen fehlgeschlagen");
+          }
+          ESP_LOGI("mobilescreen.shutdown", "AXP2101 schaltet das Geraet aus");
+          // AXP2101 COMMON_CONFIG 0x10, bit 0 = software power-off.
+          // Read-modify-write preserves the other control bits.
+          if (!id(amoled_power).write_byte(0x10, common_config | 0x01)) {
+            ESP_LOGE("mobilescreen.shutdown", "Ausschaltbefehl konnte nicht gesendet werden");
+          }
+
+esphome:
+  includes:
+    - <esphome/core/preferences.h>

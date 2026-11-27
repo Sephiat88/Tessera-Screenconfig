@@ -1,0 +1,197 @@
+# Keep this file safe: it contains the unique keys for this screen.
+# Wi-Fi comes from the secrets.yaml of ESPHome Device Builder.
+substitutions:
+  CHIP_REVISION: "2"
+  DEVICE_NAME: "mobilescreen"
+  DEVICE_FRIENDLY_NAME: "MobileScreen"
+  LANGUAGE: "de"
+  SWIPE_PAGES_DEFAULT: "1"
+  GITHUB_REF: "screens-v0.4.106"
+  FONT_DIR: "https://raw.githubusercontent.com/MaxGramser/homeassistant_espscreen/${GITHUB_REF}/fonts"
+  
+  # Kompatibilitaetskennung fuer den Tessera-Editor (480 x 480, PSRAM).
+  # Hier wird KEINE Guition-Hardware eingebunden; alle Pins stehen unten.
+  BOARD_ID: "guition"
+  PANEL_W: "480"
+  PANEL_H: "480"
+  DISPLAY_DPI: "314.27"
+  GRID_COLS: "2"
+  GRID_ROWS: "3"
+  GRID_COLS_PORTRAIT: "2"
+  GRID_ROWS_PORTRAIT: "3"
+  SCREEN_MAX_TILES: "128"
+  SCREEN_MAX_PAGES: "24"
+  SCREEN_MAX_BAR_ITEMS: "6"
+  LVGL_BUFFER_SIZE: "25%"
+  ROTATION_LANDSCAPE: "0"
+  LVGL_ROTATION: "0"
+
+  # Ausgangswerte fuer die native Displayausrichtung; am Geraet pruefen.
+  TOUCH_SWAP_XY: "false"
+  TOUCH_MIRROR_X: "false"
+  TOUCH_MIRROR_Y: "false"
+  BACKLIGHT_DIMMABLE: "true"
+  CAN_STANDBY: "true"
+  MAX_BRIGHTNESS: "70"
+  AUTO_DIM_TIMEOUT: "120"
+  DIM_BRIGHTNESS: "0"
+  NIGHT_MODE: "false"
+  
+esphome:
+  name: "mobilescreen"
+  friendly_name: "MobileScreen"
+  on_boot:
+    priority: -100
+    then:
+      - delay: 1s
+      - lambda: |-
+          settings_screen::set("brightness", 50);
+          settings_screen::set("dark_mode", 1);
+
+          settings_screen::set("standby_enabled", 1);
+          settings_screen::set("standby_seconds", 120);
+          settings_screen::set("standby_brightness", 0);
+          settings_screen::set("night_enabled", 0);
+
+          settings_screen::set("auto_home", 1);
+          settings_screen::set("auto_home_seconds", 60);
+          settings_screen::set("home_on_standby", 0);
+
+          settings_screen::set("swipe_pages", 1);
+          settings_screen::set("page_buttons", 0);
+          settings_screen::set("home_button", 1);
+          settings_screen::set("rotation", 270);
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    advanced:
+      loop_task_stack_size: 16384
+      
+psram:
+  mode: octal
+  speed: 80MHz
+
+# Nur gemeinsame Tessera-Bausteine. Kein waveshare5-/RGB-Boardpaket!
+packages:
+  extras: !include mobilescreen-extras.yaml
+  tessera:
+    url: https://github.com/MaxGramser/homeassistant_espscreen
+    ref: screens-v0.4.106
+    refresh: 0s
+    files:
+      - packages/core.yaml
+      - packages/looks/compact.yaml
+      - packages/features/capacitive-touch.yaml
+      - packages/features/backlight.yaml
+      - packages/features/camera.yaml
+      - packages/features/self-test.yaml
+      - packages/features/snapshot.yaml
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/MaxGramser/homeassistant_espscreen.git
+      ref: ${GITHUB_REF}
+      path: components
+    components: [smart_display]
+    refresh: 0s
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: DEBUG
+
+i2c:
+  id: touch_bus
+  sda: GPIO15
+  scl: GPIO14
+  frequency: 400kHz
+  scan: true
+
+spi:
+  id: display_qspi
+  type: quad
+  clk_pin: GPIO38
+  data_pins: [GPIO4, GPIO5, GPIO6, GPIO7]
+
+display:
+  - platform: mipi_spi
+    id: my_display
+    model: WAVESHARE-ESP32-S3-TOUCH-AMOLED-2.16
+    spi_id: display_qspi
+    bus_mode: quad
+    cs_pin: GPIO12
+    reset_pin: GPIO39
+    dimensions:
+      width: 480
+      height: 480
+      offset_width: 0
+      offset_height: 0
+    data_rate: 40MHz
+    color_order: RGB
+    brightness: 128
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: cst9220
+    id: ts_touch
+    i2c_id: touch_bus
+    display: my_display
+    address: 0x5A
+    interrupt_pin: GPIO11
+    reset_pin: GPIO40
+    update_interval: 20ms
+    transform:
+      swap_xy: ${TOUCH_SWAP_XY}
+      mirror_x: ${TOUCH_MIRROR_X}
+      mirror_y: ${TOUCH_MIRROR_Y}
+    on_touch:
+      - binary_sensor.template.publish:
+          id: display_touch
+          state: ON
+    on_release:
+      - binary_sensor.template.publish:
+          id: display_touch
+          state: OFF
+
+# Tessera erwartet diesen Output. Der steuert hier die AMOLED-Helligkeit
+# ueber den Displaytreiber, keinen GPIO und keine Hintergrundbeleuchtung.
+output:
+  - platform: template
+    id: gpio_backlight_pwm
+    type: float
+    write_action:
+      - lambda: |-
+          id(my_display).set_brightness(static_cast<uint8_t>(state * 255.0f));
+
+light:
+  - id: !extend back_light
+    gamma_correct: 1.0
+
+binary_sensor:
+  - platform: template
+    id: display_touch
+    name: "Display Beruehrung"
+    icon: mdi:gesture-tap
+    
+api:
+  encryption:
+    key: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    
+ota:
+  - platform: esphome
+    encryption:
+    
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+  ap:
+    ssid: "Tessera MobileScreen"
+    password: "xxxxxxxxxxxx"
+captive_portal:
